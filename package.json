@@ -1,0 +1,14 @@
+{
+  "name": "scholarpath",
+  "private": true,
+  "scripts": {
+    "firebase": "firebase",
+    "deploy": "firebase deploy",
+    "deploy:hosting": "firebase deploy --only hosting",
+    "deploy:functions": "firebase deploy --only functions",
+    "login": "firebase login"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.19.1"
+  }
+}

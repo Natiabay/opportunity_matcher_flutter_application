@@ -1,0 +1,239 @@
+{
+  "name": "ScholarPath Opportunity Ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Every 2 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "sources",
+              "name": "sources",
+              "value": "={{ [\n  { \"name\": \"opportunitiescircleofficial\", \"url\": \"https://rsshub.app/telegram/channel/opportunitiescircleofficial\", \"aggregatorSource\": \"telegram:opportunitiescircleofficial\" },\n  { \"name\": \"opcorners\", \"url\": \"https://rsshub.app/telegram/channel/opcorners\", \"aggregatorSource\": \"telegram:opcorners\" },\n  { \"name\": \"opportunity_alerts\", \"url\": \"https://rsshub.app/telegram/channel/opportunity_alerts\", \"aggregatorSource\": \"telegram:opportunity_alerts\" },\n  { \"name\": \"scholarshippk\", \"url\": \"https://rsshub.app/linkedin/in/scholarshippk\", \"aggregatorSource\": \"linkedin:scholarshippk\" }\n] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-sources",
+      "name": "Set Feed Sources",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "sources",
+        "options": {}
+      },
+      "id": "split-sources",
+      "name": "Split Sources",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "ScholarPath-n8n/1.0"
+            },
+            {
+              "name": "Accept",
+              "value": "application/rss+xml, application/xml, text/xml"
+            }
+          ]
+        }
+      },
+      "id": "fetch-rss",
+      "name": "Fetch RSS Feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 300],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const xml2js = require('xml2js');\n\nconst sourceName = $input.item.json.name;\nconst aggregatorSource = $input.item.json.aggregatorSource;\nconst sourceUrl = $input.item.json.url;\nconst xml = $input.item.json.data ?? $input.item.binary?.data?.toString() ?? '';\n\nif (!xml || xml.length < 50) {\n  return [];\n}\n\nconst parser = new xml2js.Parser({ explicitArray: false, trim: true });\nconst parsed = await parser.parseStringPromise(xml);\n\nconst channel = parsed.rss?.channel ?? parsed.feed;\nif (!channel) {\n  return [];\n}\n\nconst rawItems = channel.item ?? channel.entry ?? [];\nconst items = Array.isArray(rawItems) ? rawItems : [rawItems];\n\nconst urlPattern = /https?:\\/\\/[^\\s<>\"')\\]]+/gi;\n\nfunction stripHtml(html) {\n  return String(html || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\n}\n\nfunction extractLinks(text) {\n  const matches = String(text || '').match(urlPattern) || [];\n  return [...new Set(matches.map((u) => u.replace(/[.,;:!?)]+$/, '')))];\n}\n\nconst output = [];\n\nfor (const item of items.slice(0, 20)) {\n  const title = typeof item.title === 'object' ? item.title._ : (item.title || '');\n  let link = item.link;\n  if (typeof link === 'object' && link.$?.href) {\n    link = link.$.href;\n  }\n  link = link || item.guid || sourceUrl;\n\n  const description = stripHtml(\n    item.description || item.summary || item['content:encoded'] || item.content || ''\n  );\n\n  const externalLinks = [...new Set([link, ...extractLinks(description)])];\n\n  output.push({\n    json: {\n      title: String(title).trim(),\n      rawDescription: description,\n      sourceUrl: String(link).trim(),\n      aggregatorSource,\n      externalLinks,\n      feedName: sourceName\n    }\n  });\n}\n\nreturn output;"
+      },
+      "id": "parse-rss",
+      "name": "Parse RSS Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "has-title",
+              "leftValue": "={{ $json.title }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "filter-valid",
+      "name": "Filter Valid Items",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SCHOLARPATH_INGEST_URL || 'https://europe-west1-opportunities-sites.cloudfunctions.net/ingestOpportunity' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.SCHOLARPATH_INGEST_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, rawDescription: $json.rawDescription, sourceUrl: $json.sourceUrl, aggregatorSource: $json.aggregatorSource, externalLinks: $json.externalLinks }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "post-ingest",
+      "name": "POST ingestOpportunity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1560, 300],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Every 2 Hours": {
+      "main": [
+        [
+          {
+            "node": "Set Feed Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Feed Sources": {
+      "main": [
+        [
+          {
+            "node": "Split Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Sources": {
+      "main": [
+        [
+          {
+            "node": "Fetch RSS Feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch RSS Feed": {
+      "main": [
+        [
+          {
+            "node": "Parse RSS Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse RSS Items": {
+      "main": [
+        [
+          {
+            "node": "Filter Valid Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Valid Items": {
+      "main": [
+        [
+          {
+            "node": "POST ingestOpportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "ScholarPath"
+    },
+    {
+      "name": "opportunities"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
