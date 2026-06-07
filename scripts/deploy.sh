@@ -12,7 +12,7 @@ if [ -z "${FIREBASE_TOKEN:-}" ] && [ ! -f "$HOME/.config/configstore/firebase-to
 fi
 
 echo "Building web..."
-flutter build web --release
+flutter build web --release --no-web-resources-cdn --no-wasm-dry-run
 
 echo "Deploying to opportunities-sites..."
 if [ -n "${FIREBASE_TOKEN:-}" ]; then

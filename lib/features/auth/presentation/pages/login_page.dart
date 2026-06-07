@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:scholarpath/core/constants/app_colors.dart';
 import 'package:scholarpath/core/utils/validators.dart';
 import 'package:scholarpath/features/auth/presentation/providers/auth_provider.dart';
+import 'package:scholarpath/shared/widgets/auth_divider.dart';
 import 'package:scholarpath/shared/widgets/auth_shell.dart';
+import 'package:scholarpath/shared/widgets/google_sign_in_button.dart';
 import 'package:scholarpath/shared/widgets/sp_button.dart';
 import 'package:scholarpath/shared/widgets/sp_text_field.dart';
 
@@ -27,6 +29,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
+  void _listenForAuthErrors() {
+    ref.listen(authControllerProvider, (_, next) {
+      next.whenOrNull(
+        error: (e, _) {
+          if (!mounted) return;
+          final message = e.toString().replaceAll('Exception: ', '');
+          if (message.contains('Redirecting to Google')) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        },
+      );
+    });
+  }
+
   Future<void> _signIn() async {
     if (!_formKey.currentState!.validate()) return;
     await ref.read(authControllerProvider.notifier).signInWithEmail(
@@ -38,20 +55,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    await ref.read(authControllerProvider.notifier).signInWithGoogle();
+    if (!mounted) return;
+    final state = ref.read(authControllerProvider);
+    if (state.hasError) return;
+    context.go('/home');
+  }
+
   @override
   Widget build(BuildContext context) {
     final isLoading = ref.watch(authControllerProvider).isLoading;
-    ref.listen(authControllerProvider, (_, next) {
-      next.whenOrNull(
-        error: (e, _) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
-            );
-          }
-        },
-      );
-    });
+    _listenForAuthErrors();
 
     return AuthShell(
       subtitle: 'Sign in to continue',
@@ -60,6 +75,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            GoogleSignInButton(
+              label: 'Continue with Google',
+              isLoading: isLoading,
+              onPressed: _signInWithGoogle,
+            ),
+            const SizedBox(height: 24),
+            const AuthDivider(),
+            const SizedBox(height: 24),
             SPTextField(
               controller: _emailController,
               label: 'Email Address',
@@ -112,7 +135,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 GestureDetector(
-                  onTap: () => context.push('/auth/signup'),
+                  onTap: () => context.go('/auth/signup'),
                   child: const Text(
                     'Create Account',
                     style: TextStyle(

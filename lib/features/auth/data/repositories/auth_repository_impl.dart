@@ -113,16 +113,57 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
+  bool _useGoogleRedirectOnWeb() {
+    if (!kIsWeb) return false;
+    return defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.android;
+  }
+
+  bool _shouldFallbackToRedirect(FirebaseAuthException e) {
+    return e.code == 'auth/popup-blocked' ||
+        e.code == 'auth/cancelled-popup-request' ||
+        e.code == 'auth/operation-not-supported-in-this-environment';
+  }
+
+  @override
+  Future<UserEntity?> completeWebGoogleRedirect() async {
+    if (!kIsWeb) return null;
+    try {
+      final result = await _firebaseAuth.getRedirectResult();
+      final user = result.user;
+      if (user == null) return null;
+      await _ensureUserDocument(user);
+      return UserEntity.fromFirebaseUser(user);
+    } on FirebaseAuthException catch (e) {
+      throw AppException(e.message ?? 'Google sign in failed.', code: e.code);
+    }
+  }
+
   @override
   Future<UserEntity> googleSignIn() async {
     try {
       if (kIsWeb) {
         final provider = GoogleAuthProvider();
-        final credential = await _firebaseAuth.signInWithPopup(provider);
-        final user = credential.user;
-        if (user == null) throw AppException('Google sign in failed.');
-        await _ensureUserDocument(user);
-        return UserEntity.fromFirebaseUser(user);
+        provider.setCustomParameters({'prompt': 'select_account'});
+
+        if (_useGoogleRedirectOnWeb()) {
+          await _firebaseAuth.signInWithRedirect(provider);
+          throw AppException('Redirecting…', code: 'auth/redirect-pending');
+        }
+
+        try {
+          final credential = await _firebaseAuth.signInWithPopup(provider);
+          final user = credential.user;
+          if (user == null) throw AppException('Google sign in failed.');
+          await _ensureUserDocument(user);
+          return UserEntity.fromFirebaseUser(user);
+        } on FirebaseAuthException catch (e) {
+          if (_shouldFallbackToRedirect(e)) {
+            await _firebaseAuth.signInWithRedirect(provider);
+            throw AppException('Redirecting…', code: 'auth/redirect-pending');
+          }
+          rethrow;
+        }
       }
 
       final googleUser = await _googleSignIn.signIn();

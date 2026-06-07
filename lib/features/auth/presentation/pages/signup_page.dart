@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:scholarpath/core/constants/app_colors.dart';
 import 'package:scholarpath/core/utils/validators.dart';
 import 'package:scholarpath/features/auth/presentation/providers/auth_provider.dart';
+import 'package:scholarpath/shared/widgets/auth_divider.dart';
 import 'package:scholarpath/shared/widgets/auth_shell.dart';
+import 'package:scholarpath/shared/widgets/google_sign_in_button.dart';
 import 'package:scholarpath/shared/widgets/sp_button.dart';
 import 'package:scholarpath/shared/widgets/sp_text_field.dart';
 
@@ -31,6 +33,21 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     super.dispose();
   }
 
+  void _listenForAuthErrors() {
+    ref.listen(authControllerProvider, (_, next) {
+      next.whenOrNull(
+        error: (e, _) {
+          if (!mounted) return;
+          final message = e.toString().replaceAll('Exception: ', '');
+          if (message.contains('Redirecting to Google')) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        },
+      );
+    });
+  }
+
   Future<void> _signUp() async {
     if (!_formKey.currentState!.validate()) return;
     if (_passwordController.text != _confirmController.text) {
@@ -42,23 +59,41 @@ class _SignupPageState extends ConsumerState<SignupPage> {
     await ref.read(authControllerProvider.notifier).signUpWithEmail(
           _emailController.text.trim(),
           _passwordController.text,
+          displayName: _nameController.text.trim(),
         );
     if (mounted && ref.read(authControllerProvider).hasError == false) {
       context.go('/profile-setup/step1');
     }
   }
 
+  Future<void> _signUpWithGoogle() async {
+    await ref.read(authControllerProvider.notifier).signInWithGoogle();
+    if (!mounted) return;
+    if (ref.read(authControllerProvider).hasError) return;
+    context.go('/profile-setup/step1');
+  }
+
   @override
   Widget build(BuildContext context) {
     final isLoading = ref.watch(authControllerProvider).isLoading;
+    _listenForAuthErrors();
 
     return AuthShell(
-      subtitle: 'Create your account to get started',
+      title: 'Create Account',
+      subtitle: 'Join ScholarPath and discover opportunities',
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            GoogleSignInButton(
+              label: 'Sign up with Google',
+              isLoading: isLoading,
+              onPressed: _signUpWithGoogle,
+            ),
+            const SizedBox(height: 24),
+            const AuthDivider(label: 'or sign up with email'),
+            const SizedBox(height: 24),
             SPTextField(
               controller: _nameController,
               label: 'Full Name',
@@ -79,7 +114,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             SPTextField(
               controller: _passwordController,
               label: 'Password',
-              hint: 'Create a password',
+              hint: 'Create a password (min. 6 characters)',
               prefixIcon: Icons.lock_outline_rounded,
               obscureText: true,
               validator: AppValidators.password,

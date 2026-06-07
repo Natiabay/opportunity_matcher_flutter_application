@@ -34,12 +34,17 @@ class AuthController extends AsyncNotifier<void> {
     });
   }
 
-  Future<void> signUpWithEmail(String email, String password) async {
+  Future<void> signUpWithEmail(
+    String email,
+    String password, {
+    String? displayName,
+  }) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
       await ref.read(authRepositoryProvider).signUp(
             email: email,
             password: password,
+            displayName: displayName,
           );
     });
   }
@@ -49,6 +54,10 @@ class AuthController extends AsyncNotifier<void> {
     state = await AsyncValue.guard(() async {
       await ref.read(authRepositoryProvider).googleSignIn();
     });
+    if (state.hasError &&
+        state.error.toString().contains('auth/redirect-pending')) {
+      state = const AsyncData(null);
+    }
   }
 
   Future<void> resetPassword(String email) async {

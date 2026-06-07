@@ -7,11 +7,13 @@ class AuthShell extends StatelessWidget {
   const AuthShell({
     super.key,
     required this.child,
+    this.title,
     this.subtitle = 'Sign in to continue',
     this.showLogo = true,
   });
 
   final Widget child;
+  final String? title;
   final String subtitle;
   final bool showLogo;
 
@@ -33,7 +35,7 @@ class AuthShell extends StatelessWidget {
                     Center(child: _Logo()),
                     const SizedBox(height: 20),
                     Text(
-                      AppConstants.appName,
+                      title ?? AppConstants.appName,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                             fontWeight: FontWeight.w700,

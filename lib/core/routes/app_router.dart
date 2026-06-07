@@ -62,7 +62,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingPage()),
       GoRoute(
         path: '/auth',
-        redirect: (_, __) => '/auth/login',
+        redirect: (context, state) {
+          final path = state.uri.path;
+          if (path == '/auth' || path == '/auth/') {
+            return '/auth/login';
+          }
+          return null;
+        },
         routes: [
           GoRoute(path: 'login', builder: (_, __) => const LoginPage()),
           GoRoute(path: 'signup', builder: (_, __) => const SignupPage()),

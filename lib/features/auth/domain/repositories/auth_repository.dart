@@ -19,4 +19,6 @@ abstract class AuthRepository {
   Future<void> resetPassword(String email);
 
   Future<UserEntity> googleSignIn();
+
+  Future<UserEntity?> completeWebGoogleRedirect();
 }
