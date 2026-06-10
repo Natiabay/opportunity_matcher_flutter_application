@@ -9,6 +9,7 @@ import 'core/theme/app_theme.dart';
 import 'core/utils/opportunity_seeder.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
 import 'firebase_options.dart';
+import 'shared/widgets/app_install_host.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -63,6 +64,9 @@ class _ScholarPathAppState extends ConsumerState<ScholarPathApp> {
       theme: AppTheme.darkTheme,
       themeMode: ThemeMode.dark,
       routerConfig: router,
+      builder: (context, child) => AppInstallHost(
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

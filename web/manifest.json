@@ -7,7 +7,14 @@
     "theme_color": "#050A1E",
     "description": "AI-powered scholarship and opportunity finder for Ethiopian students",
     "orientation": "any",
-    "prefer_related_applications": false,
+    "prefer_related_applications": true,
+    "related_applications": [
+        {
+            "platform": "play",
+            "id": "com.opportunityapp",
+            "url": "https://play.google.com/store/apps/details?id=com.opportunityapp"
+        }
+    ],
     "icons": [
         {
             "src": "icons/Icon-192.png",
